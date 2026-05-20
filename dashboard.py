@@ -182,12 +182,15 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sa
 
 /* ---------- start screen ---------- */
 #menu{position:fixed;inset:0;z-index:2000;background:radial-gradient(ellipse at 50% 30%,#11161f,#06080c);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;overflow-y:auto}
+  display:flex;flex-direction:column;align-items:center;padding:32px 20px 40px;
+  overflow-y:auto;-webkit-overflow-scrolling:touch}
+#menu>.menu-pad{margin:auto 0;display:flex;flex-direction:column;align-items:center;width:100%}
 #menu h1{font-size:25px;font-weight:700;margin:0 0 4px;letter-spacing:.02em}
 #menu .sub{color:#8b97a8;font-size:12.5px;margin-bottom:26px;text-align:center;line-height:1.7}
 .cards{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;max-width:980px}
-.chapter{width:288px;background:linear-gradient(160deg,#161d28,#0d1119);border:1px solid #28323f;
+.chapter{width:288px;max-width:100%;background:linear-gradient(160deg,#161d28,#0d1119);border:1px solid #28323f;
   border-radius:12px;padding:0;overflow:hidden;cursor:pointer;transition:.18s;text-align:left}
+@media(max-width:680px){.chapter{width:100%;max-width:360px}}
 .chapter:hover{border-color:#3f6f9e;transform:translateY(-3px);box-shadow:0 12px 34px rgba(0,0,0,.55)}
 .chapter .cover{height:116px;background:#11161f center/cover no-repeat;position:relative}
 .chapter .cover:after{content:'';position:absolute;inset:0;
@@ -381,6 +384,7 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sa
 
 <!-- ============ start screen ============ -->
 <div id="menu">
+ <div class="menu-pad">
   <h1>ウクライナ戦災タイムマシン</h1>
   <div class="sub">クリミア併合から現在まで——公開情報のみで戦火の傷跡を時系列にたどる。<br>
     巡りたい章を選んでください。</div>
@@ -393,6 +397,7 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sa
     赤系の細かな点は UNOSAT による建物被害評価、その他の色の点は OSM の「暮らしの場所」<br>
     （カフェ・市場・公園・劇場など）。右上の「▦ 被害」「☕ 暮らし」で表示を切り替えられます。
   </div>
+ </div>
 </div>
 
 <!-- ============ player chrome ============ -->
