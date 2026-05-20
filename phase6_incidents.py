@@ -20,7 +20,7 @@ UA = 'uwar-incidents/0.3'
 # Mean structural difference (colour-normalised, ~0-80 scale) above which a
 # before/after pair counts as a real visible change.
 CHANGE_THRESHOLD = 20.0
-AFTER_SAMPLES = 10   # post-event releases sampled when hunting the changed frame
+AFTER_SAMPLES = 0   # 0 = evaluate every post-event release (no sampling)
 
 # (story_code, scene_ord, title, kind, lat, lon, zoom, before_ym, after_ym, blurb, focus_note)
 #   coordinates are area/landmark anchors; zoom kept wide so the district fits.
@@ -402,7 +402,8 @@ def main():
         post = sorted([r for r in releases if r[0] >= t0])
         if not post:
             return None, 0.0
-        if len(post) > AFTER_SAMPLES:
+        # AFTER_SAMPLES == 0 means evaluate every post-event release.
+        if AFTER_SAMPLES > 0 and len(post) > AFTER_SAMPLES:
             step = (len(post) - 1) / (AFTER_SAMPLES - 1)
             idx = sorted(set(round(i * step) for i in range(AFTER_SAMPLES)))
             cand = [post[i] for i in idx]

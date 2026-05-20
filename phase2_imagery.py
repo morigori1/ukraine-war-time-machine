@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.path.join(HERE, 'uwar.db')
 CONFIG_URL = 'https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/waybackconfig.json'
 UA = 'uwar-timemachine/0.2'
-MIN_GAP_DAYS = 75          # curate full release list down to ~quarterly
+MIN_GAP_DAYS = 30          # ~monthly granularity (was 75; more frames per scene)
 TILE_TIMEOUT = 20
 
 

@@ -25,6 +25,7 @@ PHASES = [
     ('phase2_imagery.py',           'Esri Wayback historical satellite (slow)'),
     ('phase6_incidents.py',         'per-scene incidents + before/after (slow)'),
     ('phase7_osm.py',               '"places of daily life" POIs (Overpass)'),
+    ('phase9_ucdp.py',              'UCDP GED conflict events (Uppsala)'),
     ('dashboard.py',                'render index.html'),
 ]
 

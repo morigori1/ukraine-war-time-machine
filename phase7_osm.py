@@ -51,7 +51,7 @@ CITIES = [
     ('Ivano-Frankivsk', 48.9226, 24.7111, 'west2022'),
     ('Przemysl',    49.7845, 22.7699, 'refugees2022'),
 ]
-DELTA = 0.045   # ~4-5 km half-box
+DELTA = 0.060   # ~6-7 km half-box (wider — was 0.045)
 
 # OSM tag -> (category key, Japanese label)
 def categorize(tags):
@@ -89,7 +89,7 @@ def overpass(lat, lon):
          f'nwr[tourism~"^(hotel|museum|attraction|viewpoint|artwork)$"][name]({box});'
          f'nwr[shop~"^(supermarket|mall|department_store|bakery)$"][name]({box});'
          f'nwr[natural=beach][name]({box});'
-         ');out tags center 320;')
+         ');out tags center 1500;')   # raised from 320 — large cities have far more
     data = urllib.parse.urlencode({'data': q}).encode()
     last = None
     # try each mirror; retry the rotation so a transient 504 doesn't lose a city

@@ -61,6 +61,8 @@ has_damage = cur.execute("""SELECT name FROM sqlite_master
                             WHERE type='table' AND name='damage_point'""").fetchone() is not None
 has_poi = cur.execute("""SELECT name FROM sqlite_master
                          WHERE type='table' AND name='poi'""").fetchone() is not None
+has_ucdp = cur.execute("""SELECT name FROM sqlite_master
+                          WHERE type='table' AND name='ucdp_event'""").fetchone() is not None
 
 stories = []
 for st in cur.execute("""SELECT id, code, ord, title, subtitle,
@@ -135,7 +137,9 @@ for st in cur.execute("""SELECT id, code, ord, title, subtitle,
                        'summary': e[4], 'anchor': e[5],
                        'source': (esrc['publisher'] if esrc else None)})
     stories.append({'code': code, 'title': title, 'subtitle': subtitle,
-                    'period': f'{pstart} 〜 {pend}', 'intro': intro,
+                    'period': f'{pstart} 〜 {pend}',
+                    'period_start': pstart, 'period_end': pend,
+                    'intro': intro,
                     'cover': esri_tile(*COVER_SPOTS.get(code, (49.0, 31.5, 6))),
                     'scenes': scenes, 'events': events})
 
@@ -151,18 +155,32 @@ meta = {
     'damage_points': (cur.execute("SELECT COUNT(*) FROM damage_point").fetchone()[0]
                       if has_damage else 0),
     'pois': (cur.execute("SELECT COUNT(*) FROM poi").fetchone()[0] if has_poi else 0),
+    'ucdp_events': (cur.execute("SELECT COUNT(*) FROM ucdp_event").fetchone()[0]
+                    if has_ucdp else 0),
 }
 
-# UNOSAT building-damage points: [lat, lon, damage_code]
+# UNOSAT building-damage points: [lat, lon, damage_code, story_code]
 damage_points = []
 if has_damage:
-    damage_points = [[r[0], r[1], r[2]] for r in
-                     cur.execute("SELECT lat, lon, damage_code FROM damage_point").fetchall()]
-# OSM places of daily life: [lat, lon, category, cat_ja, name]
+    damage_points = [[r[0], r[1], r[2], r[3]] for r in
+                     cur.execute("SELECT lat, lon, damage_code, story_code "
+                                 "FROM damage_point").fetchall()]
+# OSM places of daily life: [lat, lon, category, cat_ja, name, story_code]
 pois = []
 if has_poi:
-    pois = [[r[0], r[1], r[2], r[3], r[4]] for r in
-            cur.execute("SELECT lat, lon, category, cat_ja, name FROM poi").fetchall()]
+    pois = [[r[0], r[1], r[2], r[3], r[4], r[5]] for r in
+            cur.execute("SELECT lat, lon, category, cat_ja, name, story_code "
+                        "FROM poi").fetchall()]
+# UCDP geocoded conflict events: [lat, lon, date, type, best_fatal, sideA, sideB, place]
+ucdp_events = []
+if has_ucdp:
+    ucdp_events = [[r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]] for r in
+                   cur.execute("""SELECT lat, lon, date_start, type_of_violence,
+                                         best_fatal,
+                                         COALESCE(side_a_short,'?'),
+                                         COALESCE(side_b_short,'?'),
+                                         COALESCE(place_name,'')
+                                  FROM ucdp_event""").fetchall()]
 src_list = [{'title': s['title'], 'publisher': s['publisher'], 'url': s['url'],
              'tier': s['tier']}
             for s in sources.values() if s['kind'] != 'seed_note']
@@ -394,8 +412,9 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sa
     測量精度ではありません。ナレーションは公開報道・国際機関資料に基づく編集テキストです。
     死傷者は集計値として扱い、占領地は国際的に認知された境界を基準に中立的に記述します。<br>
     再生中、色つきの丸は「事件」、黄色いひし形◆は「現場」（クリックで before/after 比較）。<br>
-    赤系の細かな点は UNOSAT による建物被害評価、その他の色の点は OSM の「暮らしの場所」<br>
-    （カフェ・市場・公園・劇場など）。右上の「▦ 被害」「☕ 暮らし」で表示を切り替えられます。
+    赤系の細かな点は UNOSAT による建物被害評価、紫赤の小ドットは UCDP の戦闘イベント（章期間内）、<br>
+    その他の色の点は OSM の「暮らしの場所」（カフェ・市場・公園・劇場など）。<br>
+    右上の「▦ 被害」「✕ 戦闘」「☕ 暮らし」で表示を切り替えられます。
   </div>
  </div>
 </div>
@@ -408,6 +427,7 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sa
   </div>
   <div>
     <span class="chip toggle" id="tg-damage" title="UNOSAT 建物被害">▦ 被害</span>
+    <span class="chip toggle" id="tg-combat" title="UCDP 戦闘イベント（章期間のみ）">✕ 戦闘</span>
     <span class="chip toggle" id="tg-life" title="暮らしの場所（OSM）">☕ 暮らし</span>
     <span class="chip hidden" id="damage-stat">—</span>
     <span class="chip" id="date-badge">—</span>
@@ -513,7 +533,7 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sa
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const STORIES=__STORIES__, META=__META__, SOURCES=__SOURCES__;
-const DAMAGE=__DAMAGE__, POIS=__POIS__;
+const DAMAGE=__DAMAGE__, POIS=__POIS__, UCDP=__UCDP__;
 
 /* ---------- map + layers ---------- */
 const map=L.map('map',{zoomControl:false,attributionControl:false,
@@ -529,12 +549,17 @@ const fx=L.layerGroup().addTo(map);
 const evLayer=L.layerGroup().addTo(map);
 const damageLayer=L.layerGroup().addTo(map);
 const lifeLayer=L.layerGroup().addTo(map);
-const DMG_COL={1:'#d6332e',2:'#e8732a',3:'#e8b13a',4:'#9ac06a'};
-const DMG_JA={1:'破壊',2:'甚大な損傷',3:'中程度の損傷',4:'損傷の可能性'};
+const combatLayer=L.layerGroup().addTo(map);
+const DMG_COL={1:'#d6332e',2:'#e8732a',3:'#e8b13a',4:'#9ac06a',
+  5:'#8aa0b8',6:'#8aa0b8',7:'#8aa0b8'};
+const DMG_JA={1:'破壊',2:'甚大な損傷',3:'中程度の損傷',4:'損傷の可能性',
+  5:'その他',6:'その他',7:'クレーター等'};
 const POI_COL={cafe:'#e0a35a',food:'#e8704a',bar:'#b98ad6',market:'#e8b13a',
   culture:'#5aa6e0',school:'#7cc97c',worship:'#b0a6d0',civic:'#8fa0b4',
   park:'#5cc08a',beach:'#4fc8d6',sight:'#e8c24a',shop:'#c9b86a'};
-let showDamage=true,showLife=true;
+let showDamage=true,showLife=true,showCombat=true;
+const COMBAT_COL={1:'#e0533a',2:'#e88a3a',3:'#c47aff'};
+const COMBAT_JA={1:'戦闘（国家間）',2:'戦闘（非国家）',3:'一方的暴力'};
 
 const KIND={
   seizure:['占拠','#ff9d4a'], blockade:['封鎖','#ffc14a'], referendum:['住民投票','#c79cff'],
@@ -631,14 +656,20 @@ function _setDamageChip(cnt){
     +` <span style="color:#9ac06a">可能性${cnt[4]}</span>`;
 }
 function _drawDamage(sc){
+  // Wide-view scenes (low zoom) show every damage point of the current story,
+  // not just those near the focus, so the spread of damage across the chapter
+  // is visible. Close-zoom dives stay scoped by proximity.
+  const wide=(sc.zoom<=9);
   const d=0.085,la=sc.lat,lo=sc.lon,cnt={1:0,2:0,3:0,4:0};
+  const sCode=(story()||{}).code;
   for(let i=0;i<DAMAGE.length;i++){
     const p=DAMAGE[i];
-    if(Math.abs(p[0]-la)<d&&Math.abs(p[1]-lo)<d){
-      L.circleMarker([p[0],p[1]],{radius:2.6,weight:0,
-        fillColor:DMG_COL[p[2]]||'#888',fillOpacity:.72}).addTo(damageLayer);
-      if(p[2]>=1&&p[2]<=4)cnt[p[2]]++;
-    }
+    const near=Math.abs(p[0]-la)<d&&Math.abs(p[1]-lo)<d;
+    const inStory=wide&&p[3]===sCode;
+    if(!(near||inStory))continue;
+    L.circleMarker([p[0],p[1]],{radius:2.6,weight:0,
+      fillColor:DMG_COL[p[2]]||'#888',fillOpacity:.72}).addTo(damageLayer);
+    if(p[2]>=1&&p[2]<=4)cnt[p[2]]++;
   }
   _setDamageChip(cnt);
 }
@@ -654,12 +685,44 @@ function _drawPois(sc){
           {className:'evt-tip',direction:'top',sticky:true});
   }
 }
+function _drawCombat(sc){
+  combatLayer.clearLayers();
+  if(!showCombat)return;
+  const st=story();if(!st)return;
+  const wide=(sc.zoom<=9),d=0.085,la=sc.lat,lo=sc.lon;
+  const pS=st.period_start,pE=st.period_end;
+  let cand=[];
+  for(let i=0;i<UCDP.length;i++){
+    const e=UCDP[i];
+    if(e[2]<pS||e[2]>pE)continue;
+    const near=Math.abs(e[0]-la)<d&&Math.abs(e[1]-lo)<d;
+    if(!wide&&!near)continue;
+    cand.push(e);
+  }
+  // sample if too many — keep visual density manageable
+  if(cand.length>2500){
+    const step=Math.ceil(cand.length/2500);
+    cand=cand.filter((_,i)=>i%step===0);
+  }
+  cand.forEach(e=>{
+    const col=COMBAT_COL[e[3]]||'#e0533a';
+    const r=Math.min(7,1.4+Math.sqrt(Math.max(0,e[4]))*0.45);
+    L.circleMarker([e[0],e[1]],{radius:r,weight:0,
+      fillColor:col,fillOpacity:.55}).addTo(combatLayer)
+      .bindTooltip(`<span class="et-d">${e[2]}</span> ・ `
+        +`<b style="color:${col}">${COMBAT_JA[e[3]]||'戦闘'}</b><br>`
+        +`${e[5]} ⇄ ${e[6]}<br>`
+        +`犠牲（推計）${e[4]} 人 ${e[7]?'・ '+e[7]:''}`,
+        {className:'evt-tip',direction:'top',sticky:true});
+  });
+}
 function renderLocalLayers(sc,instant){
   damageLayer.clearLayers();lifeLayer.clearLayers();
   _setDamageChip(null);
   const my=++_localToken;
   if(!sc)return;
   if(showLife)_drawPois(sc);
+  _drawCombat(sc);
   if(showDamage){
     if(instant){_drawDamage(sc);}
     else{setTimeout(()=>{if(my===_localToken)_drawDamage(sc);},1500);}
@@ -668,6 +731,7 @@ function renderLocalLayers(sc,instant){
 function syncToggles(){
   document.getElementById('tg-damage').classList.toggle('off',!showDamage);
   document.getElementById('tg-life').classList.toggle('off',!showLife);
+  document.getElementById('tg-combat').classList.toggle('off',!showCombat);
 }
 
 function ensureCmpMap(){
@@ -853,7 +917,7 @@ function openMenu(){
   document.getElementById('inc-panel').classList.remove('open');
   incWasPlaying=false;
   evLayer.clearLayers();evMarkers=[];
-  damageLayer.clearLayers();lifeLayer.clearLayers();
+  damageLayer.clearLayers();lifeLayer.clearLayers();combatLayer.clearLayers();
 }
 function startStory(i){
   P.si=i;P.scenes=buildScenes(STORIES[i]);
@@ -1075,6 +1139,8 @@ document.getElementById('tg-damage').onclick=()=>{
   showDamage=!showDamage;syncToggles();renderLocalLayers(scene(),true);};
 document.getElementById('tg-life').onclick=()=>{
   showLife=!showLife;syncToggles();renderLocalLayers(scene(),true);};
+document.getElementById('tg-combat').onclick=()=>{
+  showCombat=!showCombat;syncToggles();renderLocalLayers(scene(),true);};
 document.addEventListener('keydown',e=>{
   if(P.si<0)return;
   if(e.code==='Space'){e.preventDefault();P.playing?pause():play();}
@@ -1097,7 +1163,8 @@ html = (HTML.replace('__STORIES__', json.dumps(stories, ensure_ascii=False))
             .replace('__META__', json.dumps(meta, ensure_ascii=False))
             .replace('__SOURCES__', json.dumps(src_list, ensure_ascii=False))
             .replace('__DAMAGE__', json.dumps(damage_points))
-            .replace('__POIS__', json.dumps(pois, ensure_ascii=False)))
+            .replace('__POIS__', json.dumps(pois, ensure_ascii=False))
+            .replace('__UCDP__', json.dumps(ucdp_events, ensure_ascii=False)))
 
 with open(OUT, 'w', encoding='utf-8') as f:
     f.write(html)
