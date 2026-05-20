@@ -448,6 +448,8 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sa
       <option value="1" selected>1×</option>
       <option value="1.5">1.5×</option>
       <option value="2">2×</option>
+      <option value="3">3×</option>
+      <option value="5">5×</option>
     </select>
   </div>
 </div>
